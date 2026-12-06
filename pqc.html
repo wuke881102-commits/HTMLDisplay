@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PQC 迁移优先级：按可控 × 保密期限 × 捕获点排序</title>
+<style>
+  :root{
+    --paper:#f3efe5; --card:#fffdf7; --ink:#1c1e20; --muted:#6a6e70; --faint:#9a9c98; --line:#d8d0bf; --line2:#e8e2d4;
+    --p0:#b5321e; --p1:#b27616; --p2:#3b6c7d; --watch:#7c878f;
+    --serif:Georgia,"Times New Roman","Source Han Serif SC","Noto Serif SC","Songti SC","STSong","SimSun",serif;
+    --sans:"Source Han Sans SC","Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+    --mono:"JetBrains Mono","Cascadia Mono","Cascadia Code",Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html{background:var(--paper)}
+  body{margin:0;color:var(--ink);font:15px/1.7 var(--sans);
+    background:
+      radial-gradient(1200px 500px at 85% -10%, rgba(181,50,30,.07), transparent 60%),
+      radial-gradient(900px 400px at -10% 30%, rgba(59,108,125,.06), transparent 60%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");}
+  .wrap{max-width:1240px;margin:0 auto;padding:40px 28px 80px}
+  a{color:var(--p2)}
+  code,.mono{font-family:var(--mono);font-size:.88em}
+
+  /* 头部 */
+  .kicker{font:600 12px/1 var(--mono);letter-spacing:.14em;color:var(--muted);text-transform:uppercase;display:flex;gap:14px;align-items:center}
+  .kicker::before{content:"";width:28px;height:2px;background:var(--p0)}
+  h1{font:900 46px/1.18 var(--serif);margin:18px 0 22px;letter-spacing:.01em}
+  h1 em{font-style:normal;color:var(--p0)}
+  .formula{display:flex;flex-wrap:wrap;align-items:stretch;gap:10px;margin:0 0 26px}
+  .ftile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 16px;min-width:160px}
+  .ftile b{display:block;font:700 17px/1.3 var(--serif)}
+  .ftile span{font-size:12.5px;color:var(--muted)}
+  .fop{align-self:center;font:300 26px/1 var(--serif);color:var(--faint)}
+  .ftile.res{background:var(--ink);color:#f6f1e6;border-color:var(--ink)}
+  .ftile.res span{color:#c9c2b3}
+  .takeaways{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .tk{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:10px;padding:12px 16px}
+  .tk .h{font:700 15px/1.4 var(--sans);margin-bottom:4px}
+  .tk p{margin:0;font-size:13.5px;color:#3c4043}
+  .tk .tag{font:700 11px/1 var(--mono);color:var(--c);letter-spacing:.06em}
+
+  /* 小节 */
+  section{margin-top:54px}
+  .sh{display:flex;align-items:baseline;gap:14px;margin-bottom:14px;border-bottom:1px solid var(--line);padding-bottom:8px}
+  .sh .n{font:700 13px/1 var(--mono);color:var(--p0)}
+  .sh h2{font:800 25px/1.3 var(--serif);margin:0}
+  .sh .sub{margin-left:auto;font-size:12.5px;color:var(--muted)}
+
+  /* 架构图 */
+  .board{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 14px 8px;box-shadow:0 1px 0 rgba(0,0,0,.03),0 18px 40px -28px rgba(60,40,10,.35)}
+  .dwrap{overflow-x:auto}
+  #arch{display:block;width:100%;min-width:980px;height:auto}
+  .zone-l{font:700 12px var(--mono);letter-spacing:.08em;fill:var(--muted)}
+  .lane-l{font:700 12.5px var(--sans);fill:var(--ink)}
+  .lane-l2{font:11px var(--sans);fill:var(--muted)}
+  .node rect{fill:#fffefb;stroke:var(--ink);stroke-width:1.3}
+  .node.dashed rect{stroke-dasharray:5 4;fill:#fbf8f1}
+  .node .t{font:700 14px var(--sans);fill:var(--ink)}
+  .node .s{font:10.5px var(--sans);fill:var(--muted)}
+  .node{cursor:pointer;transition:opacity .2s}
+  .node.on rect{stroke:var(--c);stroke-width:2.6}
+  .edge{cursor:pointer;transition:opacity .2s}
+  .edge .hit{stroke:transparent;stroke-width:20;fill:none}
+  .edge .vis{fill:none;stroke-width:3.4;stroke-linecap:round}
+  .edge.sel .vis{stroke-width:5}
+  .edge.sel.flow .vis{stroke-dasharray:9 7;animation:flow 1s linear infinite}
+  @keyframes flow{to{stroke-dashoffset:-16}}
+  .num{cursor:pointer}
+  .num circle{stroke:var(--card);stroke-width:2.5}
+  .num text{font:700 11.5px var(--mono);fill:#fff}
+  .num.sel circle{stroke:var(--ink);stroke-width:2}
+  .elab{font:11px var(--sans);fill:var(--muted);paint-order:stroke;stroke:var(--card);stroke-width:4px}
+  .callout{font:700 11px var(--sans);fill:var(--p0)}
+  svg.has-sel .edge:not(.sel), svg.has-sel .num:not(.sel){opacity:.28}
+  @media (prefers-reduced-motion:reduce){.edge.sel.flow .vis{animation:none}}
+
+  .legend{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:8px 6px 4px;font-size:12.5px;color:var(--muted)}
+  .legend i{display:inline-block;width:22px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
+  .legend .dash{display:inline-block;width:22px;height:12px;border:1.3px dashed var(--ink);border-radius:3px;vertical-align:middle;margin-right:6px}
+  .legend .tip{margin-left:auto;color:var(--faint)}
+  .cross{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+  .xbar{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px;cursor:pointer;font-size:13.5px;text-align:left;font-family:var(--sans);color:var(--ink)}
+  .xbar:hover,.xbar.sel{border-color:var(--c);box-shadow:inset 4px 0 0 var(--c)}
+  .xbar .pri{margin-left:auto}
+
+  /* 详情 */
+  .detail{margin-top:14px;display:grid;grid-template-columns:240px 1fr;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .dl{background:linear-gradient(160deg,var(--c),color-mix(in srgb,var(--c) 70%,#000));color:#fff;padding:20px 20px 18px}
+  .dl .big{font:800 54px/1 var(--mono);opacity:.95}
+  .dl .nm{font:700 18px/1.4 var(--serif);margin-top:10px}
+  .dl .pl{display:inline-block;margin-top:12px;font:700 12px/1 var(--mono);background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);padding:5px 8px;border-radius:6px}
+  .dr{padding:16px 22px 18px}
+  .dr .path{font:12.5px/1.6 var(--mono);color:#454a4d;background:#f6f2e9;border:1px solid var(--line2);border-radius:8px;padding:6px 10px;display:inline-block}
+  .dr h4{font:700 12px/1 var(--mono);letter-spacing:.1em;color:var(--muted);margin:14px 0 6px}
+  .dr p{margin:0}
+  .dr ul{margin:0;padding-left:18px}
+  .dr li{margin:3px 0}
+  .dr .note{margin-top:12px;font-size:12.5px;color:#7a5a1a;background:#fbf3df;border:1px solid #efdfb4;border-radius:8px;padding:6px 10px}
+
+  /* 对照 */
+  .vs{display:grid;grid-template-columns:200px 1fr 1fr;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .vs > div{padding:11px 16px;border-top:1px solid var(--line2);font-size:14px}
+  .vs .hd{border-top:0;font:800 17px/1.3 var(--serif);background:#f7f2e7}
+  .vs .hd small{display:block;font:400 12px var(--sans);color:var(--muted)}
+  .vs .k{font-weight:700;color:#3c4043;background:#fbf8f1}
+  .vs .hot{background:#fdf1ec}
+  .vs .hot b{color:var(--p0)}
+  .bottomline{margin-top:12px;font:700 16px/1.6 var(--serif);border-left:4px solid var(--p0);padding:4px 0 4px 14px}
+
+  /* 路线 */
+  .road{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .col{background:var(--card);border:1px solid var(--line);border-top:5px solid var(--c);border-radius:12px;padding:14px 16px}
+  .col .ch{display:flex;align-items:baseline;gap:10px}
+  .col .ch b{font:800 22px/1 var(--mono);color:var(--c)}
+  .col .ch span{font-size:13px;color:var(--muted)}
+  .col .when{font:12px var(--mono);color:var(--muted);margin:6px 0 10px}
+  .chip{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#fbf8f1;border:1px solid var(--line2);border-radius:8px;padding:8px 10px;margin:6px 0;cursor:pointer;font:14px var(--sans);color:var(--ink)}
+  .chip:hover{border-color:var(--c)}
+  .chip .w{margin-left:auto;font-size:12px;color:var(--muted)}
+  .no{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;border-radius:11px;background:var(--c);color:#fff;font:700 11.5px var(--mono);padding:0 5px;flex:none}
+  .pri{font:700 11.5px/1 var(--mono);color:var(--c);border:1px solid var(--c);border-radius:5px;padding:3px 6px;white-space:nowrap}
+
+  /* 核实 */
+  .verify{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  .vc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13.5px}
+  .vc b{display:block;font:700 14.5px/1.4 var(--sans);margin-bottom:6px}
+  .vc pre{margin:6px 0;background:#1f2326;color:#e8e3d6;border-radius:8px;padding:8px 10px;font:12px/1.55 var(--mono);white-space:pre-wrap;word-break:break-all}
+  .proof{margin-top:12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;background:#eef4f1;border:1px solid #cfe1d7;border-radius:12px;padding:10px 14px;font-size:13.5px}
+  .proof .ok{font:700 12px var(--mono);color:#1f6b45}
+  .proof .ep{font:12.5px var(--mono);background:#fff;border:1px solid #cfe1d7;border-radius:6px;padding:2px 8px}
+
+  /* 总表 */
+  details.full{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 16px}
+  details.full summary{cursor:pointer;font:700 15px/2.6 var(--sans);list-style:none}
+  details.full summary::-webkit-details-marker{display:none}
+  details.full summary::before{content:"▸ ";color:var(--p0)}
+  details.full[open] summary::before{content:"▾ "}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;margin:6px 0 14px}
+  th,td{border-top:1px solid var(--line2);padding:9px 10px;vertical-align:top;text-align:left}
+  th{font:700 12px var(--mono);letter-spacing:.06em;color:var(--muted);border-top:0}
+  td ul{margin:0;padding-left:16px}
+  td.n{width:36px}
+
+  /* 注释 */
+  .notes{display:grid;grid-template-columns:1fr 1fr;gap:14px;font-size:13.5px}
+  .notes .box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+  .notes h3{font:700 14px/1.4 var(--sans);margin:0 0 6px}
+  .notes ul{margin:0;padding-left:18px}
+  .notes li{margin:4px 0}
+  .uv{font:700 11px var(--mono);color:#8a5a00;background:#fbefcf;border-radius:4px;padding:1px 5px;margin-right:4px}
+  footer{margin-top:40px;font-size:12px;color:var(--faint);border-top:1px solid var(--line);padding-top:12px}
+
+  /* 科普：四个词的关系 */
+  .primer{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 24px 22px;margin-bottom:46px;box-shadow:0 1px 0 rgba(0,0,0,.03),0 18px 40px -30px rgba(60,40,10,.35)}
+  .primer .kicker::before{background:var(--p2)}
+  .primer h2{font:900 30px/1.25 var(--serif);margin:12px 0 6px}
+  .primer .lede{margin:0 0 18px;font-size:15px;color:#3c4043}
+  .rel{display:grid;grid-template-columns:1fr 132px 1.45fr 132px 1fr;grid-template-areas:"q qa c aa ai" ". . d . ." "p p p p p";align-items:stretch}
+  .rn{border:1px solid var(--line);border-top:4px solid var(--c);border-radius:12px;padding:12px 14px;background:#fffefb}
+  .rn .when{display:block;font:700 11px/1.2 var(--mono);letter-spacing:.08em;color:var(--c)}
+  .rn > b{display:block;font:800 19px/1.3 var(--serif);margin:6px 0 4px}
+  .rn p{margin:0;font-size:13.5px;line-height:1.6;color:#3c4043}
+  .rn.q{--c:var(--p2);grid-area:q}
+  .rn.ai{--c:var(--p1);grid-area:ai}
+  .rn.c{--c:var(--ink);grid-area:c}
+  .rn.p{--c:#1f6b45;grid-area:p}
+  .halves{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+  .half{border-radius:8px;padding:8px 10px;font-size:12.5px;line-height:1.5;color:#3c4043}
+  .half strong{display:block;font-size:14px;color:var(--ink)}
+  .half em{display:block;margin-top:3px;font-style:normal;font-weight:700}
+  .half.pk{background:#fdf1ec;border:1px solid #efcabd}
+  .half.pk em{color:var(--p0)}
+  .half.sym{background:#f1f5f2;border:1px solid #d3e1d8}
+  .half.sym em{color:#1f6b45}
+  .ra{--c:var(--muted);position:relative;display:flex;align-items:center;justify-content:center;min-height:56px}
+  .ra::before{content:"";position:absolute;left:10px;right:16px;top:50%;height:3px;margin-top:-1px;background:var(--c);border-radius:2px}
+  .ra::after{content:"";position:absolute;right:6px;top:50%;margin-top:-7px;border-left:12px solid var(--c);border-top:7px solid transparent;border-bottom:7px solid transparent}
+  .ra span{position:relative;transform:translateY(-22px);font:700 12px/1.3 var(--sans);color:var(--c);background:var(--card);padding:0 4px;text-align:center}
+  .ra.qa{--c:var(--p2);grid-area:qa}
+  .ra.aa{--c:var(--p1);grid-area:aa}
+  .ra.aa::before{left:16px;right:10px}
+  .ra.aa::after{right:auto;left:6px;border-left:0;border-right:12px solid var(--c)}
+  .ra.d{--c:#1f6b45;grid-area:d;min-height:58px}
+  .ra.d::before{left:50%;right:auto;top:6px;bottom:16px;width:3px;height:auto;margin:0 0 0 -1px}
+  .ra.d::after{left:50%;right:auto;top:auto;bottom:4px;margin:0 0 0 -7px;border-top:12px solid var(--c);border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:0}
+  .ra.d span{transform:none;margin-left:150px;background:none;text-align:left}
+  .pfacts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px}
+  .pfacts div{font-size:13.5px;line-height:1.6;color:#3c4043;border-left:3px solid #cfe1d7;padding:2px 0 2px 10px}
+  .pfacts strong{display:block;font-size:14px;color:var(--ink)}
+  .rn.p .stmt{margin-top:10px;font-size:12.5px;color:#7a5a1a;background:#fbf3df;border:1px solid #efdfb4;border-radius:8px;padding:5px 10px}
+  /* 科普块通用：HNDL、混合 PQC、F5 两种用法 */
+  .blk{margin-top:16px;padding:14px 16px 14px;border:1px dashed var(--line);border-radius:12px}
+  .blk-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 12px}
+  .blk-h b{font:800 18px/1.4 var(--serif)}
+  .blk-h span{font-size:13.5px;line-height:1.6;color:#3c4043}
+  .blk > p{margin:12px 0 0;font-size:13.5px;line-height:1.65;color:#3c4043}
+  .blk details{margin-top:10px;font-size:13.5px;line-height:1.65;color:#3c4043}
+  .blk summary{cursor:pointer;font:700 13px/1.8 var(--sans);color:var(--p2);list-style:none}
+  .blk summary::-webkit-details-marker{display:none}
+  .blk summary::before{content:"▸ "}
+  .blk details[open] summary::before{content:"▾ "}
+  .blk details ul{margin:4px 0 0;padding-left:18px}
+  .blk details li{margin:4px 0}
+
+  /* HNDL：今天两步 → 将来两步 */
+  .hn-tl{display:grid;grid-template-columns:1fr 150px 1fr;margin-top:12px}
+  .hn-side{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:22px}
+  .hn-side .lbl{position:absolute;left:0;top:0;font:700 12px/1 var(--mono);letter-spacing:.08em;color:var(--muted)}
+  .hn-side.later .lbl{color:var(--p0)}
+  .hn-st{background:#fffefb;border:1px solid var(--line2);border-radius:10px;padding:9px 11px 10px;font-size:13px;line-height:1.55;color:#3c4043}
+  .hn-st i{font-style:normal;display:inline-flex;width:20px;height:20px;border-radius:50%;align-items:center;justify-content:center;background:var(--ink);color:#fff;font:700 11px/1 var(--mono);margin-right:6px;vertical-align:1px}
+  .hn-st b{font:700 14.5px var(--sans);color:var(--ink)}
+  .hn-st p{margin:4px 0 0}
+  .hn-st.hot{background:#fdf1ec;border-color:#efcabd}
+  .hn-st.hot i{background:var(--p0)}
+  .hn-gap{position:relative;padding-top:22px}
+  .hn-gap::before{content:"";position:absolute;left:10px;right:20px;top:calc(50% + 11px);height:3px;margin-top:-1px;background:repeating-linear-gradient(90deg,var(--p0) 0 10px,transparent 10px 16px)}
+  .hn-gap::after{content:"";position:absolute;right:8px;top:calc(50% + 11px);margin-top:-7px;border-left:12px solid var(--p0);border-top:7px solid transparent;border-bottom:7px solid transparent}
+  .hn-gap span{position:absolute;left:4px;right:4px;bottom:calc(50% - 4px);text-align:center;font:700 12px/1.4 var(--sans);color:var(--p0)}
+  .hn-uses{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  .hn-u{border:1px solid var(--line2);border-left:4px solid var(--c);border-radius:10px;padding:9px 12px 10px;background:#fffefb;font-size:13.5px;line-height:1.6;color:#3c4043}
+  .hn-u .ut{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px}
+  .hn-u .ut b{font:700 15px var(--sans);color:var(--ink)}
+  .hn-u .ut small{font-size:12px;color:var(--muted)}
+  .hn-u .ut .pri{margin-left:auto}
+  .hn-u p{margin:4px 0 0}
+  .hn-u em{font-style:normal;font-weight:700;color:var(--c)}
+  .hn-u.kx{--c:var(--p0)}
+  .hn-u.sig{--c:var(--p2)}
+
+  /* 混合 PQC：X25519 + MLKEM768 */
+  .hy-diag{display:grid;grid-template-columns:1fr 36px 1fr 150px 190px;align-items:stretch;margin-top:12px}
+  .hy-part{border:1px solid var(--line2);border-top:4px solid var(--c);border-radius:10px;padding:9px 12px 10px;background:#fffefb;font-size:13px;line-height:1.55;color:#3c4043}
+  .hy-part code{display:block;font:700 17px/1.3 var(--mono);color:var(--c)}
+  .hy-part b{display:block;font:700 14px/1.5 var(--sans);color:var(--ink);margin-top:2px}
+  .hy-part p{margin:3px 0 0}
+  .hy-part.cl{--c:var(--p2)}
+  .hy-part.pq{--c:#1f6b45}
+  .hy-plus{display:flex;align-items:center;justify-content:center;font:300 30px/1 var(--serif);color:var(--faint)}
+  .hy-arrow{position:relative;display:flex;align-items:center;justify-content:center}
+  .hy-arrow::before{content:"";position:absolute;left:10px;right:18px;top:50%;height:3px;margin-top:-1px;background:var(--ink);border-radius:2px}
+  .hy-arrow::after{content:"";position:absolute;right:6px;top:50%;margin-top:-7px;border-left:12px solid var(--ink);border-top:7px solid transparent;border-bottom:7px solid transparent}
+  .hy-arrow span{position:relative;transform:translateY(-20px);font:700 12px/1.3 var(--sans);color:var(--ink);background:var(--card);padding:0 4px;text-align:center}
+  .hy-out{display:flex;flex-direction:column;justify-content:center;border-radius:10px;padding:10px 14px;background:var(--ink);color:#f6f1e6}
+  .hy-out b{font:800 16px/1.35 var(--serif)}
+  .hy-out span{font-size:12.5px;line-height:1.5;color:#d9d2c3;margin-top:4px}
+  .hy-facts{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+  .hy-facts div{font-size:13px;line-height:1.6;color:#3c4043;border-left:3px solid #cfe1d7;padding:2px 0 2px 10px}
+  .hy-facts strong{display:block;font-size:14px;color:var(--ink)}
+  .hy-facts code{font-size:12px}
+
+  /* F5：七层卸载 vs 四层转发 */
+  .f5m{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px 14px}
+  .f5row{display:grid;grid-template-columns:200px 1fr 290px;align-items:center;gap:18px;padding:14px 0;border-top:1px solid var(--line2)}
+  .f5row:first-of-type{margin-top:10px}
+  .f5k .pri{display:inline-block;font-size:12px}
+  .f5k small{display:block;margin-top:6px;font-size:12.5px;line-height:1.55;color:var(--muted)}
+  .f5k code{font-size:11.5px}
+  .f5c{position:relative;display:grid;grid-template-columns:78px 1fr 92px 1fr 78px;align-items:center;height:64px}
+  .f5n{position:relative;z-index:1;height:42px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1.3px solid var(--ink);border-radius:8px;background:#fffefb;font:700 14px/1.15 var(--sans)}
+  .f5n small{font:400 10.5px/1.2 var(--sans);color:var(--muted);margin-top:2px}
+  .f5n.term{border:2.4px solid var(--p0);background:#fdf1ec}
+  .f5n.term::after{content:"";position:absolute;right:-8px;top:-9px;width:18px;height:18px;border-radius:50%;background:var(--p0) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 14 14'%3E%3Cpath d='M4 6V4.5a3 3 0 0 1 6 0V6' fill='none' stroke='%23fff' stroke-width='1.6'/%3E%3Crect x='2.5' y='6' width='9' height='6.5' rx='1.5' fill='%23fff'/%3E%3C/svg%3E") center/10px no-repeat}
+  .f5n.ghost{border:1.3px dashed var(--faint);background:rgba(255,253,247,.55);color:var(--muted)}
+  .f5e{position:relative;height:100%}
+  .f5e::before{content:"";position:absolute;left:4px;right:10px;top:50%;height:4px;margin-top:-2px;border-radius:2px;background:var(--lc,#1f6b45)}
+  .f5e::after{content:"";position:absolute;right:2px;top:50%;margin-top:-7px;border-left:11px solid var(--lc,#1f6b45);border-top:7px solid transparent;border-bottom:7px solid transparent}
+  .f5e span{position:absolute;left:0;right:0;top:2px;text-align:center;font:700 11.5px/1.25 var(--sans);color:var(--lc,#1f6b45);white-space:nowrap}
+  .f5e br.mbr{display:none}
+  .f5e.plain{--lc:#8a8f91}
+  .f5e.plain::before{height:0;border-top:3px dashed var(--lc);background:none;margin-top:-1px}
+  .f5e.thru::after{display:none}
+  .f5e.thru::before{right:-4px}
+  .f5e.thru2::before{left:-4px}
+  .f5tube{position:absolute;z-index:0;left:78px;right:78px;top:50%;height:4px;margin-top:-2px;background:#1f6b45}
+  .f5v{font-size:13px;line-height:1.6;color:#3c4043}
+  .f5v b{display:block;font:700 15px/1.4 var(--sans);color:var(--p0)}
+  .f5tip{margin:4px 0 0;padding-top:12px;border-top:1px solid var(--line2);font-size:13.5px;line-height:1.65;color:#3c4043}
+  .f5tip b{color:var(--ink)}
+  .remember{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:14px}
+  .remember div{background:#fbf8f1;border:1px solid var(--line2);border-radius:10px;padding:10px 14px;font-size:13.5px;line-height:1.6;color:#3c4043}
+  .remember b{display:block;font:700 14.5px/1.4 var(--sans);color:var(--ink);margin-bottom:2px}
+
+  @media (max-width:900px){
+    .primer{padding:16px 14px 16px}
+    .primer h2{font-size:24px}
+    .rel{grid-template-columns:1fr 1fr;grid-template-areas:"q ai" "qa aa" "c c" "d d" "p p";column-gap:10px}
+    .ra.qa,.ra.aa{min-height:64px}
+    .ra.qa::before,.ra.aa::before{left:50%;right:auto;top:4px;bottom:16px;width:3px;height:auto;margin:0 0 0 -1px}
+    .ra.qa::after,.ra.aa::after{left:50%;right:auto;top:auto;bottom:4px;margin:0 0 0 -7px;border-top:12px solid var(--c);border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:0}
+    .ra.qa span,.ra.aa span{transform:none;margin-left:0;background:var(--card);padding:2px 4px}
+    .ra.d span{margin-left:0;transform:translateX(70px)}
+    .halves,.pfacts,.remember{grid-template-columns:1fr}
+    .blk{padding:12px 12px 12px}
+    .hn-tl{grid-template-columns:1fr}
+    .hn-gap{height:60px;padding-top:0}
+    .hn-gap::before{left:50%;right:auto;top:6px;bottom:16px;width:3px;height:auto;margin:0 0 0 -1px;background:repeating-linear-gradient(180deg,var(--p0) 0 8px,transparent 8px 13px)}
+    .hn-gap::after{left:50%;right:auto;top:auto;bottom:4px;margin:0 0 0 -7px;border-top:12px solid var(--p0);border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:0}
+    .hn-gap span{left:calc(50% + 14px);right:0;bottom:auto;top:50%;transform:translateY(-50%);text-align:left}
+    .hn-uses{grid-template-columns:1fr}
+    .hy-diag{grid-template-columns:1fr}
+    .hy-plus{height:30px}
+    .hy-arrow{height:56px}
+    .hy-arrow::before{left:50%;right:auto;top:4px;bottom:16px;width:3px;height:auto;margin:0 0 0 -1px}
+    .hy-arrow::after{left:50%;right:auto;top:auto;bottom:4px;margin:0 0 0 -7px;border-top:12px solid var(--ink);border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:0}
+    .hy-arrow span{transform:none;margin-left:120px;background:none;text-align:left}
+    .hy-facts{grid-template-columns:1fr}
+  }
+  @media (min-width:901px) and (max-width:1180px){
+    .hy-facts{grid-template-columns:1fr 1fr}
+    .f5row{grid-template-columns:170px 1fr 240px}
+  }
+  @media (max-width:900px){
+    .f5m{padding:12px 12px}
+    .f5row{grid-template-columns:1fr;gap:8px}
+    .f5c{grid-template-columns:62px 1fr 74px 1fr 62px}
+    .f5tube{left:62px;right:62px}
+    .f5n{font-size:13px}
+    .f5e span{font-size:11px;top:0;line-height:1.2}
+    .f5e br.mbr{display:inline}
+  }
+
+  @media (max-width:900px){
+    h1{font-size:32px}
+    .takeaways,.road,.verify,.notes,.cross{grid-template-columns:1fr}
+    .detail{grid-template-columns:1fr}
+    .vs{grid-template-columns:110px 1fr 1fr;font-size:13px}
+    .vs > div{padding:9px 10px;font-size:13px}
+    .wrap{padding:26px 16px 60px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<section class="primer" aria-labelledby="primer-h" style="margin-top:0">
+  <div class="kicker">先看懂 · 四个词的关系</div>
+  <h2 id="primer-h">AI、量子、密码、PQC，一张图说清</h2>
+  <p class="lede">密码是锁。量子计算机是将来可能出现的「万能钥匙」，但只开得动其中一种锁。AI 是现在就能帮人找锁上裂缝的「放大镜」。PQC 是换上的新锁。</p>
+
+  <div class="rel">
+    <div class="rn q">
+      <span class="when">将来 · 能破密码的还没造出来</span>
+      <b>量子计算机</b>
+      <p>够大的时候，用 Shor 算法能解开公钥密码背后的数学题。对称加密只是变弱一些，用够长的密钥就行。</p>
+    </div>
+    <div class="ra qa"><span>能破公钥那一半</span></div>
+    <div class="rn c">
+      <span class="when">今天 · 互联网在用的锁</span>
+      <b>密码</b>
+      <div class="halves">
+        <div class="half pk"><strong>公钥密码 RSA · ECC</strong>交换密钥、做签名<em>量子能破的是这一半</em></div>
+        <div class="half sym"><strong>对称加密 AES</strong>加密数据本身<em>受影响小，密钥够长照常用</em></div>
+      </div>
+    </div>
+    <div class="ra aa"><span>找到部分弱点</span></div>
+    <div class="rn ai">
+      <span class="when">现在 · 已经在用</span>
+      <b>AI 模型</b>
+      <p>12 月 5 日 OpenAI 与 Anthropic 联合声明：测试未发布模型时，发现部分保护互联网的密码学有弱点，弱点在底层数学里、一直存在。</p>
+    </div>
+    <div class="ra d"><span>换掉公钥那一半</span></div>
+    <div class="rn p">
+      <span class="when">新锁 · 现在就能换</span>
+      <b>PQC 后量子密码</b>
+      <div class="pfacts">
+        <div><strong>是什么</strong>在普通电脑上运行的新算法，换了一类量子也难解的数学题。不是「量子加密」，不需要量子设备。</div>
+        <div><strong>标准</strong>NIST 2024 年发布：ML-KEM 用来交换密钥，ML-DSA 用来签名。</div>
+        <div><strong>怎么上线</strong>过渡期和经典算法一起用，叫「混合」，比如 X25519MLKEM768：两种里只要有一种没被破，就还安全。</div>
+      </div>
+      <div class="stmt">联合声明说：这次发现的弱点不影响 NIST 后量子标准，因为新标准用的是不同的数学原理。</div>
+    </div>
+  </div>
+
+  <div class="blk hn">
+    <div class="blk-h"><b>先录下，以后解（HNDL，Harvest Now, Decrypt Later）</b><span>数据明明是用 AES 加密传的，录下来有什么用？因为录下的是整段对话，包括握手。</span></div>
+    <div class="hn-tl">
+      <div class="hn-side now"><span class="lbl">今天</span>
+        <div class="hn-st"><i>1</i><b>握手</b><p>双方各发一个临时公钥，商量出一把 AES 会话密钥。这些公钥在线上是明文。</p></div>
+        <div class="hn-st"><i>2</i><b>录下</b><p>握手连同后面全部 AES 密文，一起存起来。</p></div>
+      </div>
+      <div class="hn-gap"><span>数据要保密几年，<br>就要扛住几年</span></div>
+      <div class="hn-side later"><span class="lbl">将来</span>
+        <div class="hn-st hot"><i>3</i><b>破握手</b><p>量子计算机从录下的临时公钥倒推出私钥，算出同一把 AES 密钥。</p></div>
+        <div class="hn-st hot"><i>4</i><b>全部解开</b><p>AES 一点没被破，被破的是这把钥匙的来路。</p></div>
+      </div>
+    </div>
+    <div class="hn-uses">
+      <div class="hn-u kx"><div class="ut"><b>交换密钥</b><small>ECDHE · 旧的 RSA 密钥传输</small><span class="pri">先换 · ML-KEM</span></div><p>录下来以后再破：<em>能解开当年的内容</em>。HNDL 盯的就是这一步。</p></div>
+      <div class="hn-u sig"><div class="ut"><b>签名 · 证书</b><small>RSA / ECDSA 签名</small><span class="pri">可以晚换 · ML-DSA</span></div><p>录下来以后再破：<em>没用</em>，会话早结束了，冒充不了。量子计算机真造出来后才是实时威胁。</p></div>
+    </div>
+    <p><b>为什么现在就要动：</b>能破密码的量子机器还没来，但账已经在记了；AI 的新发现又让「还剩几年」更难说。所以加密没被攻破，被压缩的是迁移窗口。</p>
+    <details>
+      <summary>再补三点</summary>
+      <ul>
+        <li><b>前向保密挡不住量子。</b>ECDHE 每次会话换一把临时密钥，防的是将来有人偷到服务器的长期私钥；量子计算机可以逐个会话去解，只是要一个一个来。TLS 1.2 的 RSA 密钥传输更糟：破一次服务器 RSA 私钥，录下的所有会话全开。</li>
+        <li><b>存着的数据也一样。</b>备份用 AES 加密，但这把 AES 密钥常用 RSA 包好、和数据放在一起；备份被拿走，将来破了 RSA 就能解开（见链路 ⑥）。</li>
+        <li><b>什么时候录了也没用。</b>对称密钥从没经过公钥算法传过，比如预先共享的密钥、离线分发的密钥；或者数据过几年就不值钱了。</li>
+      </ul>
+    </details>
+  </div>
+
+  <div class="blk hy">
+    <div class="blk-h"><b>混合 PQC：X25519MLKEM768 拆开看</b><span>只换「交换密钥」这一步。同一次握手里，两种算法各算出一份秘密，合在一起推出会话密钥。</span></div>
+    <div class="hy-diag">
+      <div class="hy-part cl"><code>X25519</code><b>经典椭圆曲线</b><p>今天 TLS 默认的密钥交换。挡得住今天的计算机，量子能破。</p></div>
+      <div class="hy-plus">+</div>
+      <div class="hy-part pq"><code>MLKEM768</code><b>后量子 ML-KEM</b><p>NIST 2024 年标准（FIPS 203）。768 是中档参数，对应 NIST 安全级别 3。挡得住量子，但算法还新。</p></div>
+      <div class="hy-arrow"><span>两份秘密<br>合在一起</span></div>
+      <div class="hy-out"><b>AES 会话密钥</b><span>两种都破了才解得开；只要一种撑住，就还安全</span></div>
+    </div>
+    <div class="hy-facts">
+      <div><strong>为什么不只用 ML-KEM</strong>新算法实战时间短。量子破了 X25519，有 ML-KEM 挡着；ML-KEM 万一有没发现的漏洞，X25519 兜底，至少不比今天差。</div>
+      <div><strong>代价</strong>只在 TLS 1.3 里有。握手变大：客户端多发约 1.2 KB，服务端多回约 1.1 KB。少数老旧中间设备处理不好变大的握手包，所以上线前要做兼容性验证。</div>
+      <div><strong>对方不支持会怎样</strong>静默退回只用 X25519，不报错，页面照常打开。所以要按 04 节抓包或看日志确认，组号 <code>0x11EC</code>。</div>
+      <div><strong>谁已经支持</strong>OpenSSL 3.5 默认优先用它；Nginx 跟着它编译时用的 OpenSSL 走；F5 从 TMOS 17.5.1 起；04 节实测四家大模型 API 都支持。</div>
+    </div>
+  </div>
+
+  <div class="remember">
+    <div><b>量子只破一半</b>破的是交换密钥、签名用的公钥密码；对称加密换长密钥即可。要换的主要是 TLS 握手这一段。</div>
+    <div><b>AI 这次 ≠ 量子</b>声明没点名是哪种算法，也没提量子；说不是对公众的即时威胁，两家把自家迁移提前到 2027 年上半年。</div>
+    <div><b>换锁要一段一段换</b>一条链路上每解开一次 TLS，就有一把锁要换。下面讲的就是先换哪一段。</div>
+  </div>
+</section>
+
+<header>
+  <div class="kicker">PQC 迁移 · 链路优先级 · 2026-12-06</div>
+  <h1>不按公网 / 内网排，<br>按<em>三件事</em>排</h1>
+  <div class="formula" aria-label="排序公式">
+    <div class="ftile"><b>你能不能控制</b><span>能改、能看日志核实</span></div>
+    <div class="fop">×</div>
+    <div class="ftile"><b>数据要保密多久</b><span>越久越先做</span></div>
+    <div class="fop">×</div>
+    <div class="ftile"><b>是不是 HNDL 捕获点</b><span>先截获、以后再解密</span></div>
+    <div class="fop">=</div>
+    <div class="ftile res"><b>PQC 优先级</b><span>不看它在公网还是内网</span></div>
+  </div>
+  <div class="takeaways">
+    <div class="tk" style="--c:var(--p0)"><div class="tag">P0 · 现在动手</div><div class="h">② 回源到 F5、⑥ AI 网关密钥保护</div><p>两处都 100% 由你控制，是起点。</p></div>
+    <div class="tk" style="--c:var(--watch)"><div class="tag">持续 · 不是起点</div><div class="h">① 云WAF 入站</div><p>不可配置、不可见：外部扫描核对 + 合同要求。</p></div>
+    <div class="tk" style="--c:var(--p1)"><div class="tag">P1 · 内网不降级</div><div class="h">⑧ F5 → Nginx → 应用</div><p>每解开一次 TLS，下一跳都要重新协商。</p></div>
+  </div>
+</header>
+
+<section>
+  <div class="sh"><span class="n">01</span><h2>架构与 PQC 终止点</h2><span class="sub">点任一段链路或节点看判断和动作</span></div>
+  <div class="board">
+    <div class="dwrap"><svg id="arch" viewBox="0 0 1200 600" role="img" aria-label="链路与 PQC 优先级架构图"></svg></div>
+    <div class="legend">
+      <span><i style="background:var(--p0)"></i>P0</span>
+      <span><i style="background:var(--p1)"></i>P1</span>
+      <span><i style="background:var(--p2)"></i>P2</span>
+      <span><i style="background:var(--watch)"></i>持续验证</span>
+      <span><svg width="14" height="14" viewBox="0 0 14 14" style="vertical-align:-2px;margin-right:4px"><path d="M4 6V4.5a3 3 0 0 1 6 0V6" fill="none" stroke="#1c1e20" stroke-width="1.4"/><rect x="2.5" y="6" width="9" height="6.5" rx="1.5" fill="#1c1e20"/></svg>TLS 在这里解开（下一跳重新协商）</span>
+      <span><span class="dash"></span>若引入</span>
+      <span class="tip">箭头 = 谁发起连接</span>
+    </div>
+  </div>
+  <div class="cross" id="cross"></div>
+  <div class="detail" id="detail" aria-live="polite"></div>
+
+  <div class="f5m" id="f5mode">
+    <div class="blk-h"><b>「F5 只做四层转发时是 Nginx」是什么意思</b><span>回源这条 TLS 连接的另一头，是机房里第一个解开 TLS 的设备。F5 有两种用法，答案不同。</span></div>
+    <div class="f5row">
+      <div class="f5k"><span class="pri" style="--c:var(--p0)">七层 · SSL 卸载</span><small>网站证书装在 F5 上，虚拟服务器挂了 <code>client-ssl</code> profile，F5 解开 TLS 看得到内容</small></div>
+      <div class="f5c" aria-label="七层：云WAF 到 F5 是 TLS，在 F5 解开；F5 到 Nginx 是明文或重新加密">
+        <div class="f5n">云WAF</div>
+        <div class="f5e"><span>回源 TLS</span></div>
+        <div class="f5n term">F5<small>在这里解开</small></div>
+        <div class="f5e plain"><span>明文或<br class="mbr">再加密</span></div>
+        <div class="f5n">Nginx</div>
+      </div>
+      <div class="f5v"><b>另一头 = F5</b>查 F5：TMOS 17.5.1 起，在 client-ssl 打开 X25519MLKEM768。F5 → Nginx 这一跳也要用 server-ssl 再加密，否则是明文。</div>
+    </div>
+    <div class="f5row">
+      <div class="f5k"><span class="pri" style="--c:var(--p2)">四层 · 只转发</span><small>用 FastL4，或没挂 <code>client-ssl</code>：F5 只看 IP 和端口，把加密的包原样转走</small></div>
+      <div class="f5c" aria-label="四层：同一条 TLS 原样穿过 F5，到 Nginx 才解开">
+        <div class="f5tube"></div>
+        <div class="f5n">云WAF</div>
+        <div class="f5e thru"><span>回源 TLS</span></div>
+        <div class="f5n ghost">F5<small>只看 IP、端口</small></div>
+        <div class="f5e thru2"><span>原样穿过</span></div>
+        <div class="f5n term">Nginx<small>在这里解开</small></div>
+      </div>
+      <div class="f5v"><b>另一头 = Nginx</b>查 Nginx：编译时用 OpenSSL 3.5 及以上，<code>ssl_ecdh_curve</code> 没把混合组挤掉。这时 F5 的版本不影响抗量子。</div>
+    </div>
+    <p class="f5tip"><b>怎么分辨：</b>网站证书和私钥装在哪台设备上，哪台就是解开 TLS 的那一头。本地 WAF 链路同理：F5 放在本地 WAF 前面、只做四层转发，解开 TLS 的就是本地 WAF。</p>
+  </div>
+</section>
+
+<section>
+  <div class="sh"><span class="n">02</span><h2>本地WAF 和云WAF：差在哪一段</h2><span class="sub">标红的两行决定了 PQC 优先级</span></div>
+  <div class="vs">
+    <div class="hd"></div>
+    <div class="hd">本地WAF<small>设备 / 软件在你机房</small></div>
+    <div class="hd">云WAF<small>域名指向厂商边缘节点</small></div>
+    <div class="k">谁解开 TLS</div><div>你自己，私钥在你手里</div><div>厂商边缘，<b>厂商也看得到明文</b></div>
+    <div class="k hot">WAF 到后端</div><div class="hot">内网：本地WAF → F5 → Nginx → 应用</div><div class="hot"><b>公网 / 专线回源</b>，和入口一样是 HNDL 收集点</div>
+    <div class="k hot">抗量子由谁开</div><div class="hot">你定算法，日志里能核实</div><div class="hot">看厂商：一次能升级全部客户，但<b>只能用它给的选项</b></div>
+    <div class="k">被绕过的风险</div><div>串在路径上，难绕过</div><div>源站 IP 泄露就能绕过：只放行厂商 IP，或回源双向认证</div>
+    <div class="k">抗 DDoS / 运维</div><div>受自己带宽限制，规则自己维护</div><div>厂商吸收大流量、更新规则</div>
+  </div>
+  <div class="bottomline">云WAF 的回源段在公网上，所以 ② 是 P0；本地WAF 的后段在内网，是 P1，但不能降到 P2。</div>
+</section>
+
+<section>
+  <div class="sh"><span class="n">03</span><h2>按优先级排的路线</h2><span class="sub">点条目回到架构图</span></div>
+  <div class="road" id="road"></div>
+</section>
+
+<section>
+  <div class="sh"><span class="n">04</span><h2>怎么确认「真的协商出来了」</h2><span class="sub">供应商声称支持 ≠ 你的路径实际协商</span></div>
+  <div class="verify">
+    <div class="vc"><b>命令行握手</b>只提供混合组，握手成功就说明对端支持（客户端要 OpenSSL 3.5+）：
+      <pre>openssl s_client -connect 域名:443 \
+  -groups X25519MLKEM768 -brief</pre>看到 <code>Negotiated TLS1.3 group: X25519MLKEM768</code></div>
+    <div class="vc"><b>Nginx 日志</b>在 <code>log_format</code> 里加 <code>$ssl_curve</code>，逐条记录实际协商组。改完要完整重启，不只是 reload。</div>
+    <div class="vc"><b>抓包</b>Wireshark 看 ServerHello 的 key_share：组号 <code>0x11EC</code> 就是 X25519MLKEM768；回退成经典的会是 <code>x25519</code>（0x001D）。</div>
+    <div class="vc"><b>F5</b>TMOS <b style="display:inline">17.5.1 起</b>支持 X25519MLKEM768，客户端侧和服务端侧都有，只在 TLS 1.3。17.5.0 只有旧的 Kyber 草案组，新版 Chrome 已不认。</div>
+  </div>
+  <div class="proof"><span class="ok">✓ 2026-12-06 实测</span>本机 OpenSSL 3.5.6，只提供 X25519MLKEM768，四个大模型 API 端点都协商成功：
+    <span class="ep">api.openai.com</span><span class="ep">api.anthropic.com</span><span class="ep">generativelanguage.googleapis.com</span><span class="ep">api.deepseek.com</span></div>
+</section>
+
+<section>
+  <div class="sh"><span class="n">05</span><h2>11 条链路总表</h2><span class="sub">和上面的图是同一份数据</span></div>
+  <details class="full"><summary>展开总表</summary><div id="tbl"></div></details>
+</section>
+
+<section>
+  <div class="sh"><span class="n">06</span><h2>注释与来源</h2></div>
+  <div class="notes">
+    <div class="box">
+      <h3>相对原稿改了什么</h3>
+      <ul>
+        <li>「腾讯云WAF」统一改为「云WAF」；它的能力描述（不能配置密钥交换组、日志没有协商组字段）按你对现用厂商的评估写，换厂商要重评。</li>
+        <li>云WAF 和本地WAF 画成两条独立链路：云WAF 链路是 用户 → 云WAF → 公网回源 → F5 → Nginx；本地WAF 链路是 用户 → 本地WAF → F5 → Nginx，不经过云WAF。</li>
+        <li>加入 F5 和 Nginx：<b>源站 TLS 栈 = 第一个解开进机房 TLS 的设备</b>。默认 F5 在前、Nginx 在后；如果你们是 Nginx 在前（DMZ）、F5 在后，② 的终止点换成 Nginx，⑧ 里顺序对调，判断不变。</li>
+        <li>⑥ AI 网关密钥保护：原表写 P1，原稿的归纳和结论写 P0，这里统一为 P0。</li>
+        <li>② 原建议「源站前插 PQC 反向代理作过渡」去掉了：回源连接由云WAF 发起，它不支持混合组就协商不出来，源站这头加什么都补不上。</li>
+        <li>⑤ 原稿「主流大模型 API 多已接受」改为实测结果（见 04）。</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h3>没有一手来源，没写进正文</h3>
+      <ul>
+        <li><span class="uv">未核实</span>「内部东西向解密爆炸半径是公网的 12–40 倍」：找不到出处，删去。</li>
+        <li><span class="uv">未核实</span>「头部 SaaS 零信任多已默认或支持混合 PQC」：按你用的厂商逐个查。</li>
+        <li><span class="uv">未核实</span>原稿提到的 <code>pqsniff</code> 工具，换成 04 里三种通用办法。</li>
+      </ul>
+      <h3 style="margin-top:12px">一手来源</h3>
+      <ul>
+        <li><a href="https://techdocs.f5.com/en-us/bigip-17-5-1/big-ip-system-ssl-administration/integrating-pqc-on-the-client-side.html" target="_blank" rel="noopener">F5 BIG-IP 17.5.1：Integrating PQC</a></li>
+        <li><a href="https://blog.nginx.org/blog/pqc-nginx" target="_blank" rel="noopener">NGINX：Post-Quantum Cryptography support</a></li>
+        <li><a href="https://www.anthropic.com/news/joint-statement-cryptography" target="_blank" rel="noopener">Anthropic 与 OpenAI 联合声明（2026-12-05）</a> · <a href="https://openai.com/index/joint-statement-recent-advances-cryptography" target="_blank" rel="noopener">OpenAI 版本</a></li>
+        <li><a href="https://csrc.nist.gov/pubs/fips/203/final" target="_blank" rel="noopener">NIST FIPS 203（ML-KEM）</a> · <a href="https://csrc.nist.gov/pubs/fips/204/final" target="_blank" rel="noopener">FIPS 204（ML-DSA）</a></li>
+        <li><a href="https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/" target="_blank" rel="noopener">IETF：TLS 混合密钥交换 X25519MLKEM768 草案</a></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<footer>整理于 2026-12-06。优先级是迁移规划建议，不是合规结论；具体以各厂商官方文档和你们的数据分级为准。</footer>
+</div>
+
+<script>
+/* 一份数据：架构图、详情、路线、总表都从这里生成 */
+const PRI = {
+  p0:{c:'var(--p0)', hex:'#b5321e'}, p1:{c:'var(--p1)', hex:'#b27616'},
+  p2:{c:'var(--p2)', hex:'#3b6c7d'}, watch:{c:'var(--watch)', hex:'#7c878f'}
+};
+const LINKS = [
+  {no:1, short:'云WAF 入站', name:'互联网用户 → 云WAF（入站）', pri:'watch', pl:'P2 / 持续',
+   path:'客户端 → 公网 → 云WAF 边缘',
+   judge:'云WAF 现在不能配置密钥交换组，日志里也没有实际协商组字段。不可控、不可见，所以不作为改造起点。',
+   act:['用外部扫描定期核对公网入口是否协商出 X25519MLKEM768','续约时要求开放协商组日志 / API，给出明确时间表']},
+  {no:2, short:'回源到 F5', name:'云WAF → F5（回源）', pri:'p0', pl:'P0', when:'最高',
+   path:'云WAF 出站 → 公网 / 专线 → F5（源站第一个解开 TLS 的设备）',
+   judge:'回源能不能抗量子，要两头都支持：云WAF 一头看厂商，源站一头就是 F5（F5 只做四层转发、不解开 TLS 时，这一头是 Nginx，见本节下方「F5 两种用法」）。源站版本不够会静默退回经典 X25519，不报错。',
+   act:['F5 升到 TMOS 17.5.1 及以上，在 client-ssl profile 打开 X25519MLKEM768（只在 TLS 1.3）','抓包或看日志，确认回源实际协商的组','云WAF 回源不支持混合组时：记入合同观察，或改走专线减少暴露；源站这头加代理补不上']},
+  {no:3, short:'零信任客户端', name:'远程用户 → SaaS 零信任网关', pri:'watch', pl:'持续',
+   path:'客户端 → 公网 → SaaS 零信任边缘',
+   judge:'厂商侧可能已经默认支持（未核实，按你用的厂商查）。重点是确认没有降级，不是改造。',
+   act:['抽查客户端到网关的实际协商组','合同要求可验证']},
+  {no:4, short:'连接器最后一公里', name:'SaaS → 连接器 → 内部应用', pri:'p1', pl:'P1',
+   path:'本地连接器 → 出站隧道 → SaaS 云；连接器 → 内部应用',
+   judge:'客户端到云网关抗量子了，连接器隧道和连接器到应用这一段也不会自动跟上。',
+   act:['逐个连接器确认隧道、到应用段的协商组','不支持的写进提供商合同，不自己改']},
+  {no:5, short:'AI 网关出站', name:'AI 安全网关 → 外部大模型 API', pri:'p1', pl:'P1',
+   path:'本地 AI 网关 → 公网 → 大模型 API 端点',
+   judge:'服务端已就绪：2026-12-06 实测 OpenAI、Anthropic、Google、DeepSeek 的 API 都协商出 X25519MLKEM768。风险在你这侧网关有没有真的发起，还是静默降级。',
+   act:['在网关出站抓包或看日志确认协商组','网关 TLS 库低于 OpenSSL 3.5 的升级','不支持的端点列入观察名单']},
+  {no:6, short:'AI 网关密钥', name:'AI 网关的大模型密钥静态保护', pri:'p0', pl:'P0',
+   path:'AI 网关 → 密钥库 / KMS / HSM → 备份',
+   judge:'数据用 AES-256-GCM 本身问题不大；关键是包住数据密钥（DEK）的主密钥（KEK）是否还用 RSA / ECC 封装：备份被拿走，将来能解开。',
+   act:['审计 KMS / HSM 是否支持 ML-KEM 封装，或有无固件升级时间表','采购要求加密敏捷性'],
+   note:'原表写 P1，原稿归纳和结论写 P0，这里统一为 P0。'},
+  {no:7, short:'本地WAF 终止点', name:'若引入本地WAF：客户端 → 本地WAF', pri:'p0', pl:'P0 / P1（若引入）', w:'若引入',
+   path:'客户端 → 公网（不经过云WAF）→ 本地WAF（机房入口，解开 TLS）',
+   judge:'这是和云WAF 并列的另一条链路，不是串在云WAF 后面。基于 OpenSSL 3.5+ 的本地WAF 默认优先混合组，可控、可核实，远好于云WAF。如果你们把 F5 放在本地WAF 前面，只有 F5 做四层转发，本地WAF 才是终止点；F5 卸载 SSL 的话，终止点是 F5。',
+   act:['作为可控终止点启用 X25519MLKEM768','和 F5 一起定好由谁解开 TLS','采购合同锁定加密敏捷性']},
+  {no:8, short:'F5 → Nginx → 应用', name:'机房内每一跳：F5 → Nginx → 后端应用（两条链路都有；本地WAF 链路多一跳 WAF → F5）', pri:'p1', pl:'P1',
+   path:'内网，各跳各自的 TLS 栈',
+   judge:'在内网不等于没有 HNDL 风险：进了内网的攻击者、能碰交换机镜像或虚拟化平台的人都能静默收集。每解开一次 TLS 下一跳就重新协商，整条链只看最弱的一跳。F5 卸载后用明文 HTTP 转给 Nginx 的话，这一跳连经典加密都没有。',
+   act:['F5 用 server-ssl profile 重新加密，也开 X25519MLKEM768（17.5.1 起服务端侧支持）','Nginx 用 OpenSSL 3.5+ 编译；ssl_ecdh_curve 不要写成只有经典曲线的列表（会把混合组关掉），不写就用 OpenSSL 默认','后端应用 TLS 栈按数据保密期限排队升级，改不了的前面加 PQC 代理']},
+  {no:9, short:'应用 → 数据库', name:'应用 → 数据库 / KMS', pri:'p1', pl:'P1 / P2（看保密期限）',
+   path:'应用 → 内网 → 数据库 / KMS / HSM',
+   judge:'数据库引擎短期未必支持 PQC，可以在应用层或 KMS 做密钥封装。',
+   act:['长保密数据优先','数据保持 AES-256，KEK 迁到 ML-KEM 封装，改造集中在 KMS / HSM']},
+  {no:10, short:'内部 PKI', name:'内部 PKI / 证书 / 代码签名', pri:'p2', pl:'P2', cross:true,
+   path:'CA → 服务器 / 终端 → 签名验证',
+   judge:'签名伪造是中长期风险；PKI 不能原地升级，要建平行的 PQC CA。',
+   act:['平行建 PQC CA 层级，过渡期用混合证书（ML-DSA + ECDSA）','传输层稳定后再启动']},
+  {no:11, short:'采购合同', name:'采购与合同（贯穿所有节点）', pri:'p0', pl:'贯穿 P0 / P1', cross:true,
+   path:'云WAF、SaaS 零信任、本地WAF、F5、AI 网关、KMS / HSM 供应商',
+   judge:'供应商「声称支持」不等于你的路径实际协商出来。',
+   act:['合同写入：加密敏捷性、PQC 时间表与版本、可验证日志 / API、按需升级不另收费、90 天重评估条款']}
+];
+const L = n => LINKS[n - 1];
+const ROAD = [
+  {k:'P0', pri:'p0', sub:'立即启动', when:'2026 Q4 – 2027 Q2', items:[2,6,7,11]},
+  {k:'P1', pri:'p1', sub:'并行 / 随后', when:'P0 就绪后接上', items:[5,4,8,9]},
+  {k:'P2', pri:'p2', sub:'持续验证 / 后续', when:'外部扫描 + 合同观察', items:[1,3,10]}
+];
+
+/* 架构图坐标（viewBox 1200×600）：云WAF 和本地WAF 是两条独立链路，各占一条车道 */
+const LANES = [
+  {t:'入站 Web · 云WAF（现有）', s:'', y:76},
+  {t:'入站 Web · 本地WAF（若引入）', s:'', y:206},
+  {t:'远程访问', s:'', y:332},
+  {t:'出站 AI 调用', s:'应用调用大模型', y:462}
+];
+const NODES = [
+  /* 云WAF 链路 */
+  {id:'userA', x:95,  y:120, t:'互联网用户', s:'浏览器 / App'},
+  {id:'cwaf',  x:310, y:120, t:'云WAF', s:'厂商边缘', lock:1, links:[1,2]},
+  {id:'f5',    x:575, y:120, t:'F5', s:'负载均衡 · SSL 卸载', lock:1, links:[2,8]},
+  {id:'nginx', x:760, y:120, t:'Nginx', s:'反向代理', lock:1, links:[8]},
+  {id:'app',   x:945, y:120, t:'后端应用', s:'应用 TLS 栈', lock:1, links:[8,9]},
+  {id:'db',    x:1110,y:120, t:'数据库', s:'长保密数据', links:[9]},
+  /* 本地WAF 链路（若引入） */
+  {id:'userL', x:95,  y:250, t:'互联网用户', s:'浏览器 / App'},
+  {id:'lwaf',  x:575, y:250, t:'本地WAF', s:'若引入 · 机房入口', lock:1, dashed:1, links:[7,8]},
+  {id:'f5L',   x:760, y:250, t:'F5', s:'负载均衡', lock:1, links:[8]},
+  {id:'ngxL',  x:945, y:250, t:'Nginx', s:'反向代理', lock:1, links:[8]},
+  {id:'appL',  x:1110,y:250, t:'后端应用', s:'应用 TLS 栈', lock:1, links:[8]},
+  /* 远程访问 */
+  {id:'userB', x:95,  y:380, t:'远程用户', s:'员工设备'},
+  {id:'saas',  x:310, y:380, t:'SaaS 零信任', s:'云网关', lock:1, links:[3,4]},
+  {id:'conn',  x:575, y:380, t:'连接器', s:'主动建出站隧道', links:[4]},
+  {id:'iapp',  x:945, y:380, t:'内部应用', s:'', lock:1, links:[4]},
+  /* 出站 AI */
+  {id:'api',   x:310, y:510, t:'大模型 API', s:'OpenAI · Anthropic 等', w:150, links:[5]},
+  {id:'aigw',  x:575, y:510, t:'AI 安全网关', s:'出站代理', links:[5,6]},
+  {id:'kms',   x:945, y:510, t:'KMS / HSM', s:'密钥库 · 备份', links:[6,9]}
+];
+const EDGES = [
+  {l:1, a:[150,120], b:[255,120], n:[202,120], arrow:1},
+  {l:2, a:[365,120], b:[520,120], n:[442,120], arrow:1, lab:['公网 / 专线回源',442,100]},
+  {l:8, a:[630,120], b:[705,120], n:[667,120], arrow:1},
+  {l:8, a:[815,120], b:[890,120], arrow:1},
+  {l:9, a:[1000,120], b:[1055,120], n:[1027,120], arrow:1},
+  {l:7, a:[150,250], b:[520,250], n:[442,250], arrow:1, lab:['公网（不经过云WAF）',310,232]},
+  {l:8, a:[630,250], b:[705,250], arrow:1},
+  {l:8, a:[815,250], b:[890,250], n:[852,250], arrow:1},
+  {l:8, a:[1000,250], b:[1055,250], arrow:1},
+  {l:3, a:[150,380], b:[255,380], n:[202,380], arrow:1},
+  {l:4, a:[365,380], b:[520,380], n:[442,380], dbl:1, lab:['出站隧道（连接器发起）',442,358]},
+  {l:4, a:[630,380], b:[890,380], n:[760,380], arrow:1},
+  {l:5, a:[520,510], b:[385,510], n:[452,510], arrow:1, lab:['公网',452,490]},
+  {l:6, a:[630,510], b:[890,510], n:[760,510], dot:1, lab:['KEK 封装',760,490]}
+];
+
+const NS = 'http://www.w3.org/2000/svg', svg = document.getElementById('arch');
+const el = (tag, at, p) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (p) p.appendChild(e); return e; };
+const txt = (s, at, p) => { const e = el('text', at, p); e.textContent = s; return e; };
+
+(function draw(){
+  const defs = el('defs', {}, svg);
+  for (const k in PRI) {
+    const m = el('marker', {id:'ar-'+k, viewBox:'0 0 10 10', refX:9, refY:5, markerUnits:'userSpaceOnUse', markerWidth:11, markerHeight:11, orient:'auto-start-reverse'}, defs);
+    el('path', {d:'M0,0 L10,5 L0,10 z', fill:PRI[k].hex}, m);
+  }
+  const hatch = el('pattern', {id:'hatch', width:8, height:8, patternUnits:'userSpaceOnUse', patternTransform:'rotate(45)'}, defs);
+  el('line', {x1:0, y1:0, x2:0, y2:8, stroke:'#e4dccb', 'stroke-width':3}, hatch);
+  const grid = el('pattern', {id:'grid', width:20, height:20, patternUnits:'userSpaceOnUse'}, defs);
+  el('path', {d:'M20 0H0V20', fill:'none', stroke:'#efe9dc', 'stroke-width':1}, grid);
+
+  /* 区域 */
+  const Z = [[10,180,'互联网'],[198,214,'云服务（厂商控制）'],[420,66,'公网'],[494,696,'你的机房（你控制）']];
+  Z.forEach(([x,w,t],i) => {
+    el('rect', {x, y:44, width:w, height:546, rx:10, fill: i===2 ? 'url(#hatch)' : (i===3 ? 'url(#grid)' : '#faf6ee'), stroke:'#e2dac9'}, svg);
+    txt(t, {x:x+w/2, y:30, 'text-anchor':'middle', class:'zone-l'}, svg);
+  });
+  [185,315,445].forEach(y => el('line', {x1:14, x2:1186, y1:y, y2:y, stroke:'#d9d1c0', 'stroke-dasharray':'2 5'}, svg));
+  LANES.forEach(o => { txt(o.t, {x:24, y:o.y, class:'lane-l'}, svg); if (o.s) txt(o.s, {x:24, y:o.y+17, class:'lane-l2'}, svg); });
+
+  /* 链路 */
+  EDGES.forEach(e => {
+    const p = PRI[L(e.l).pri], g = el('g', {class:'edge', 'data-link':e.l, tabindex:0, role:'button', 'aria-label':'链路 '+e.l+'：'+L(e.l).name}, svg);
+    const d = 'M'+e.a[0]+','+e.a[1]+' L'+e.b[0]+','+e.b[1];
+    el('path', {d, class:'hit'}, g);
+    const base = {class:'vis', stroke:p.hex};
+    if (e.dot) base['stroke-dasharray'] = '2 6';
+    if (e.dbl) {
+      el('path', Object.assign({d:'M'+e.a[0]+','+(e.a[1]-3.5)+' L'+e.b[0]+','+(e.b[1]-3.5)}, base, {'stroke-width':2.2}), g);
+      el('path', Object.assign({d:'M'+e.a[0]+','+(e.a[1]+3.5)+' L'+e.b[0]+','+(e.b[1]+3.5)}, base, {'stroke-width':2.2}), g);
+    } else {
+      if (e.arrow) base['marker-end'] = 'url(#ar-'+L(e.l).pri+')';
+      el('path', Object.assign({d}, base), g);
+    }
+    if (e.lab) txt(e.lab[0], {x:e.lab[1], y:e.lab[2], 'text-anchor':'middle', class:'elab'}, svg);
+  });
+
+  /* 节点 */
+  NODES.forEach(n => {
+    const w = n.w || 110, h = n.h || 56, g = el('g', {class:'node'+(n.dashed?' dashed':''), 'data-node':n.id, 'data-links':(n.links||[]).join(',')}, svg);
+    el('rect', {x:n.x-w/2, y:n.y-h/2, width:w, height:h, rx:8}, g);
+    txt(n.t, {x:n.x, y:n.s ? n.y-3 : n.y+5, 'text-anchor':'middle', class:'t'}, g);
+    if (n.s) txt(n.s, {x:n.x, y:n.y+14, 'text-anchor':'middle', class:'s'}, g);
+    if (n.lock) {
+      const lx = n.x + w/2 - 15, ly = n.y - h/2 + 6;
+      el('path', {d:'M'+(lx+2.5)+','+(ly+5)+' v-1.6 a2.5,2.5 0 0 1 5,0 v1.6', fill:'none', stroke:'#1c1e20', 'stroke-width':1.2}, g);
+      el('rect', {x:lx+1, y:ly+5, width:8, height:6, rx:1.2, fill:'#1c1e20'}, g);
+    }
+    if (n.links && n.links.length) g.addEventListener('click', () => select(n.links[0]));
+  });
+  /* F5 标注：源站第一个解开 TLS 的设备 */
+  txt('▼ 源站第一个解开 TLS 的设备', {x:575, y:84, 'text-anchor':'middle', class:'callout'}, svg);
+  txt('▼ 你控制的 TLS 终止点', {x:575, y:214, 'text-anchor':'middle', class:'callout'}, svg);
+  txt('⑧ 每解开一次 TLS，下一跳重新协商', {x:760, y:168, 'text-anchor':'middle', class:'elab'}, svg);
+  txt('⑧ 机房内同样每跳重新协商', {x:852, y:298, 'text-anchor':'middle', class:'elab'}, svg);
+
+  /* 编号圆点 */
+  const numAt = EDGES.filter(e => e.n).map(e => ({l:e.l, x:e.n[0], y:e.n[1]}));
+  numAt.forEach(o => {
+    const g = el('g', {class:'num', 'data-link':o.l}, svg);
+    el('circle', {cx:o.x, cy:o.y, r:11.5, fill:PRI[L(o.l).pri].hex}, g);
+    txt(String(o.l), {x:o.x, y:o.y+4, 'text-anchor':'middle'}, g);
+    g.addEventListener('click', () => select(o.l));
+  });
+  svg.querySelectorAll('.edge').forEach(g => {
+    g.addEventListener('click', () => select(+g.dataset.link));
+    g.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(+g.dataset.link); } });
+  });
+})();
+
+/* 贯穿项 ⑩ ⑪ */
+document.getElementById('cross').innerHTML = LINKS.filter(x => x.cross).map(x =>
+  '<button type="button" class="xbar" data-link="'+x.no+'" style="--c:'+PRI[x.pri].c+'"><span class="no">'+x.no+'</span>'+x.name+'<span class="pri">'+x.pl+'</span></button>').join('');
+document.querySelectorAll('.xbar').forEach(b => b.addEventListener('click', () => select(+b.dataset.link)));
+
+/* 路线 */
+document.getElementById('road').innerHTML = ROAD.map(c =>
+  '<div class="col" style="--c:'+PRI[c.pri].c+'"><div class="ch"><b>'+c.k+'</b><span>'+c.sub+'</span></div><div class="when">'+c.when+'</div>'+
+  c.items.map(n => { const x = L(n); return '<button type="button" class="chip" data-link="'+n+'" style="--c:'+PRI[x.pri].c+'"><span class="no">'+n+'</span>'+x.short+(x.w ? '<span class="w">'+x.w+'</span>' : '')+'</button>'; }).join('')+'</div>').join('');
+document.querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => { select(+b.dataset.link); document.getElementById('arch').scrollIntoView({behavior:'smooth', block:'center'}); }));
+
+/* 总表 */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+document.getElementById('tbl').innerHTML = '<table><thead><tr><th>#</th><th>链路</th><th>经过节点</th><th>当前判断</th><th>优先级与动作</th></tr></thead><tbody>'+
+  LINKS.map(x => '<tr><td class="n"><span class="no" style="--c:'+PRI[x.pri].c+'">'+x.no+'</span></td><td><b>'+esc(x.name)+'</b></td><td class="mono">'+esc(x.path)+'</td><td>'+esc(x.judge)+'</td><td><span class="pri" style="--c:'+PRI[x.pri].c+'">'+esc(x.pl)+'</span><ul>'+x.act.map(a => '<li>'+esc(a)+'</li>').join('')+'</ul></td></tr>').join('')+'</tbody></table>';
+
+/* 选中一条链路 */
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function select(n){
+  const x = L(n), c = PRI[x.pri].c;
+  svg.classList.add('has-sel');
+  svg.querySelectorAll('.edge,.num').forEach(g => g.classList.toggle('sel', +g.dataset.link === n));
+  svg.querySelectorAll('.edge.sel').forEach(g => { g.classList.toggle('flow', !reduce && !g.querySelector('[stroke-dasharray]')); });
+  svg.querySelectorAll('.node').forEach(g => { const on = (g.dataset.links || '').split(',').map(Number).includes(n); g.classList.toggle('on', on); g.style.setProperty('--c', PRI[x.pri].hex); });
+  document.querySelectorAll('.xbar').forEach(b => b.classList.toggle('sel', +b.dataset.link === n));
+  const d = document.getElementById('detail');
+  d.style.setProperty('--c', c);
+  d.innerHTML = '<div class="dl"><div class="big">'+String(n).padStart(2,'0')+'</div><div class="nm">'+esc(x.name)+'</div><span class="pl">'+esc(x.pl)+'</span></div>'+
+    '<div class="dr"><span class="path">'+esc(x.path)+'</span><h4>当前判断</h4><p>'+esc(x.judge)+'</p><h4>动作</h4><ul>'+x.act.map(a => '<li>'+esc(a)+'</li>').join('')+'</ul>'+
+    (x.note ? '<div class="note">'+esc(x.note)+'</div>' : '')+'</div>';
+}
+select(2);
+</script>
+</body>
+</html>
