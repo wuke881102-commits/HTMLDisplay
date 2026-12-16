@@ -205,10 +205,11 @@ function loopSegs(over){
       { id:"ai-guardrails", n:{ zh:"AI 安全护栏", en:"AI Guardrails" }, s:"commercial-self-innovate" },
       { id:"ai-gateway", n:{ zh:"AI 安全网关", en:"AI Gateway" }, s:"commercial", p:"planned" }
     ]},
-    { num:"04", t:{ zh:"AI安全面向 AI 编码", en:"AI Security for AI Coding" }, products:[
+    { num:"04", t:{ zh:"AI 安全 vs AI 威胁", en:"AI Security vs AI Threat" }, products:[
       { id:"github-leak", n:{ zh:"GitHub 泄露检测", en:"Github Leak Detection" }, s:"self-innovate" },
       { id:"ai-shift-assessment", n:{ zh:"AI安全左移协作", en:"Shift Left for AI Use Case" }, s:"self-innovate" },
-      { id:"ai-red-teaming", n:{ zh:"BAS（模拟入侵与攻击）", en:"BAS (Breach Attack Simulation)" }, s:"commercial", p:"planned" }
+      { id:"ai-red-teaming", n:{ zh:"BAS（模拟入侵与攻击）", en:"BAS (Breach Attack Simulation)" }, s:"commercial", p:"planned" },
+      { id:"endpoint-agent-detection", n:{ zh:"终端智能体检测", en:"Agent Behavior Detection in Endpoint" }, s:"commercial", p:"planned" }
     ]}
   ];
 
@@ -447,7 +448,7 @@ function loopSegs(over){
    its member products. Observes the document and re-applies on every render. */
 (function(){
   if (window.__capSum) return; window.__capSum = 1;
-  var IDS = ["cyber-incident-hub","multiagent-cowork","identity-hub","useract","vulnerability-hub","emailguard","ai-pentest","pentest-openclaw","ai-sec-insight","ai-safety-platform","ai-risk-framework","digital-human","ai-guardrails","ai-gateway","github-leak","ai-shift-assessment","ai-red-teaming"];
+  var IDS = ["cyber-incident-hub","multiagent-cowork","identity-hub","useract","vulnerability-hub","emailguard","ai-pentest","pentest-openclaw","ai-sec-insight","ai-safety-platform","ai-risk-framework","digital-human","ai-guardrails","ai-gateway","github-leak","ai-shift-assessment","ai-red-teaming","endpoint-agent-detection"];
   var GROUPS = [
     { key:"plugin",  zh:"安全插件", en:"Security Add-in",  n:1, ids:["emailguard"] },
     { key:"product", zh:"安全产品", en:"Security Products", n:3, ids:["multiagent-cowork","ai-guardrails","ai-sec-insight"] },
