@@ -174,11 +174,10 @@ function loopSegs(over){
   var left = [
     { num:"01", t:{ zh:"AI 安全运营（SOC）", en:"AI for Security Operations" }, products:[
       { id:"cyber-incident-hub", n:{ zh:"网络安全事件中心", en:"Cyber Incident Hub" }, s:"commercial-self-innovate" },
-      { id:"multiagent-cowork",  n:{ zh:"多智能体协同", en:"MultiAgent Cowork" }, s:"self-innovate", p:"dev" }
+      { id:"multiagent-cowork",  n:{ zh:"多智能体协同", en:"MultiAgent Cowork" }, s:"self-innovate", p:"live" }
     ]},
     { num:"02", t:{ zh:"AI 身份安全", en:"AI for Identity Security" }, products:[
-      { id:"identity-hub", n:{ zh:"身份安全中心", en:"Identity Hub" }, s:"self-innovate" },
-      { id:"useract",      n:{ zh:"账号活动分析", en:"Account DeepSearch" }, s:"self-innovate" }
+      { id:"identity-hub", n:{ zh:"身份安全中心", en:"Identity Hub" }, s:"self-innovate" }
     ]},
     { num:"03", t:{ zh:"AI 漏洞管理", en:"AI for Vulnerability Management" }, products:[
       { id:"vulnerability-hub", n:{ zh:"漏洞安全中心", en:"Vulnerability Hub" }, s:"self-innovate" }
@@ -194,8 +193,7 @@ function loopSegs(over){
 
   var right = [
     { num:"01", t:{ zh:"企业用户安全用 AI", en:"AI Security for Everyone" }, products:[
-      { id:"ai-sec-insight",     n:{ zh:"AI 安全洞察", en:"AI Security Insight" }, s:"self-innovate", p:"dev" },
-      { id:"ai-safety-platform", n:{ zh:"AI 安全科普", en:"AI Safety Platform" }, s:"self-innovate", p:"onhold" }
+      { id:"ai-sec-insight",     n:{ zh:"AI 安全洞察", en:"AI Security Insight" }, s:"self-innovate", p:"dev" }
     ]},
     { num:"02", t:{ zh:"AI 安全风险管理", en:"AI Security Risk Management" }, products:[
       { id:"ai-risk-framework", n:{ zh:"AI 安全风险框架", en:"AI Security Risk Framework" }, s:"principle" },
@@ -217,11 +215,9 @@ function loopSegs(over){
     "cyber-incident-hub": "https://ambitious-bay-06f9f3610.7.azurestaticapps.net/sochubdemo",
     "multiagent-cowork": "https://ambitious-bay-06f9f3610.7.azurestaticapps.net/multiagentdemo",
     "identity-hub": "https://ambitious-bay-06f9f3610.7.azurestaticapps.net/itamdemo",
-    "useract": "https://ambitious-bay-06f9f3610.7.azurestaticapps.net/useractdemo",
     "vulnerability-hub": "https://ambitious-bay-06f9f3610.7.azurestaticapps.net/vulndemo",
     "emailguard": "https://ambitious-bay-06f9f3610.7.azurestaticapps.net/emailguarddemo",
     "ai-sec-insight": "https://aisecsight.com/",
-    "ai-safety-platform": "https://ambitious-bay-06f9f3610.7.azurestaticapps.net/safeaidemo",
     "ai-risk-framework": "https://ambitious-bay-06f9f3610.7.azurestaticapps.net/AIRisk",
     "digital-human": "https://ambitious-bay-06f9f3610.7.azurestaticapps.net/AgentRisk",
     "ai-guardrails": "https://ambitious-bay-06f9f3610.7.azurestaticapps.net/llmwafdemo",
@@ -363,7 +359,7 @@ function loopSegs(over){
         + '</div>';
     }).join("");
     legendHtml += '<span style="width:1px;height:16px;background:#E1E7EC;"></span>'
-      + ["live","dev","onhold","planned"].map(function(k){ return phaseHtml(k); }).join("");
+      + ["live","dev","planned"].map(function(k){ return phaseHtml(k); }).join("");
 
     document.documentElement.lang = lang;
     document.title = ui.title;
@@ -448,12 +444,12 @@ function loopSegs(over){
    its member products. Observes the document and re-applies on every render. */
 (function(){
   if (window.__capSum) return; window.__capSum = 1;
-  var IDS = ["cyber-incident-hub","multiagent-cowork","identity-hub","useract","vulnerability-hub","emailguard","ai-pentest","pentest-openclaw","ai-sec-insight","ai-safety-platform","ai-risk-framework","digital-human","ai-guardrails","ai-gateway","github-leak","ai-shift-assessment","ai-red-teaming","endpoint-agent-detection"];
+  var IDS = ["cyber-incident-hub","multiagent-cowork","identity-hub","vulnerability-hub","emailguard","ai-pentest","pentest-openclaw","ai-sec-insight","ai-risk-framework","digital-human","ai-guardrails","ai-gateway","github-leak","ai-shift-assessment","ai-red-teaming","endpoint-agent-detection"];
   var GROUPS = [
     { key:"plugin",  zh:"安全插件", en:"Security Add-in",  n:1, ids:["emailguard"] },
     { key:"product", zh:"安全产品", en:"Security Products", n:3, ids:["multiagent-cowork","ai-guardrails","ai-sec-insight"] },
     { key:"system",  zh:"安全系统", en:"Security Systems",  n:3, ids:["cyber-incident-hub","identity-hub","vulnerability-hub"] },
-    { key:"tool",    zh:"安全工具", en:"Security Tools",    n:5, ids:["useract","ai-pentest","pentest-openclaw","github-leak","ai-shift-assessment"] }
+    { key:"tool",    zh:"安全工具", en:"Security Tools",    n:4, ids:["ai-pentest","pentest-openclaw","github-leak","ai-shift-assessment"] }
   ];
   var HL  = "background:#E6F4EC;border-radius:6px;box-shadow:0 0 0 3px #E6F4EC,0 0 0 5px #00963B;";
   var OFF = "display:flex;align-items:center;justify-content:center;gap:10px;padding:9px 13px;border:1px solid #E1E7EC;border-radius:9px;background:#FFFFFF;cursor:pointer;transition:all .15s;";
